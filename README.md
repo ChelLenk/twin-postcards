@@ -18,7 +18,12 @@ Found spots get a gold ring and a check on **both** panels. Quick finds in
 a row build a **combo** worth extra points; a wrong click costs **5 seconds**
 and breaks the combo; **hints** pulse around one unfound difference for
 −40 points. Every scene is timed, and clearing one pays a time bonus and
-unlocks the next postcard in the album.
+unlocks the next postcard in the album. Hovering raises a **2× magnifier
+mirrored on both twins at once**, so the zoomed original and zoomed twin
+compare pixel for pixel. Each solved postcard earns a **1–3 star rating**
+(mistakes, hints and time left all count), stars are kept per scene in the
+album (**★ /18** total), and finishing the album awards an **S–D grade**
+plus achievement badges (combo, flawless, star collector).
 
 Play with the mouse (click either postcard) or entirely by keyboard: the
 arrow keys steer a cursor that is **mirrored on both panels at once**, and
@@ -36,7 +41,7 @@ node serve.ts
 Hand in / dossier: `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
 
 Controls: click either postcard · **Arrows/WASD + Enter** mirrored cursor ·
-**H** hint · **R** restart scene · **M** mute · **Esc** album.
+**H** hint · **Z** magnifier on/off · **R** restart scene · **M** mute · **Esc** album.
 
 Source layout: `game/src/config.js` (the six scenes and their differences),
 `paint.js` (reusable canvas painters), `scenes.js` (the six postcard
