@@ -8,6 +8,7 @@ export function applyShot(state, shot, startScene) {
     state.mode = "title";
     state.unlocked = 5;
     state.sceneScores = [1240, 1480, 1620, null, null, null];
+    state.sceneStars = [3, 2, 3, 0, 0, 0];
     return;
   }
   const poses = {
@@ -36,6 +37,8 @@ export function applyShot(state, shot, startScene) {
   state.message = pose.message;
   state.messageAt = state.now;
   state.cursor = { x: 300, y: 210, visible: shot === "harbor" };
+  state.hover = { x: 300, y: 210 }; // mirrored 2x magnifier on both twins
+  state.maxCombo = pose.combo;
   if (pose.hintDiff >= 0) {
     state.hintDiff = pose.hintDiff;
     state.hintUntil = state.now + 999; // pulse holds for the screenshot

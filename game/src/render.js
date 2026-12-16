@@ -39,8 +39,8 @@ export function buttonsFor(state) {
     { id: "restart", label: "↻ Restart scene", x: 216, y, w: 216, h },
     { id: "scenes", label: "▦ All postcards", x: 448, y, w: 216, h },
     { id: "help", label: "? How to play", x: 680, y, w: 196, h },
-    { id: "sound", label: state.muted ? "🔇 Sound off" : "🔊 Sound on", x: 892, y, w: 196, h },
-    { id: "next-locked", label: `Found ${state.foundCount}/${state.scene.diffs.length}`, x: 1104, y, w: 152, h, enabled: false },
+    { id: "lens", label: state.lensOn ? "🔍 Lens on (Z)" : "🔍 Lens off (Z)", x: 892, y, w: 196, h },
+    { id: "sound", label: state.muted ? "🔇 Off (M)" : "🔊 On (M)", x: 1104, y, w: 72, h },
   ];
 }
 
@@ -107,6 +107,31 @@ function markers(c, rect, state) {
     c.setLineDash([6, 7]); c.strokeStyle = "#171028"; c.lineWidth = 1.6; c.stroke(); c.setLineDash([]);
     circle(c, x, y, 3, "#ffffff");
   }
+}
+
+function magnifier(c, rect, state, twin) {
+  // 2x lens mirrored on BOTH postcards, so the zoomed original and the
+  // zoomed twin can be compared pixel for pixel under one hover.
+  if (!state.lensOn || !state.hover || state.mode !== "play" || state.help) return;
+  const { x: hx, y: hy } = state.hover;
+  const cx = rect.x + hx, cy = rect.y + hy, R = 82, Z = 2;
+  c.save();
+  c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.clip();
+  c.fillStyle = "#222"; c.fillRect(cx - R, cy - R, R * 2, R * 2);
+  c.translate(cx, cy); c.scale(Z, Z); c.translate(-hx, -hy);
+  PAINTERS[state.scene.id](c, twin);
+  c.restore();
+  c.save();
+  c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2);
+  c.strokeStyle = "rgba(23,16,40,0.9)"; c.lineWidth = 10; c.stroke();
+  c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2);
+  c.strokeStyle = GOLD; c.lineWidth = 4; c.stroke();
+  // Handle
+  const a = Math.PI * 0.25;
+  line(c, cx + Math.cos(a) * (R - 2), cy + Math.sin(a) * (R - 2),
+       cx + Math.cos(a) * (R + 34), cy + Math.sin(a) * (R + 34), GOLD, 13);
+  circle(c, cx, cy, 3.5, "rgba(255,255,255,0.95)");
+  c.restore();
 }
 
 function header(c, state) {
@@ -182,7 +207,7 @@ function bottom(c, state) {
     x += w + gap;
   });
   drawButtons(c, state);
-  text(c, "Click either postcard · Arrows + Enter for keyboard cursor · H hint · R restart · M mute",
+  text(c, "Click either postcard · Hover = 2× magnifier (Z) · Arrows + Enter cursor · H hint · R restart · M mute",
        640, 712, 13.5, "rgba(201,184,217,0.75)", "center", 600, "system-ui, sans-serif");
 }
 
@@ -219,7 +244,7 @@ function overlayCard(c, state, title, lines, accent) {
 
 function titleScreen(c, state) {
   text(c, "TWIN POSTCARDS", 640, 74, 64, INK, "center", 800, "Georgia, serif");
-  text(c, "Spot the difference — six postcards, each with a twin that is not quite identical.",
+  text(c, state.sceneStars && state.sceneStars.some((s) => s > 0) ? `Spot the difference — six postcards, 57 differences · ★ ${state.sceneStars.reduce((a, b) => a + b, 0)}/18 stars collected` : "Spot the difference — six postcards, 57 differences, each twin not quite identical.",
        640, 122, 21, DIM, "center", 600, "system-ui, sans-serif");
   // Six postcard thumbnails (real painted scenes, twin versions)
   SCENES.forEach((scene, i) => {
@@ -237,9 +262,10 @@ function titleScreen(c, state) {
       text(c, "🔒", x + w / 2, y + h / 2, 34, INK);
     }
     const done = state.sceneScores[i] != null;
+    const st = state.sceneStars ? state.sceneStars[i] : 0;
     text(c, `${i + 1}. ${scene.name}`, x + 12, y + h + 20, 18, "#33204a", "left", 800, "system-ui, sans-serif");
-    text(c, done ? `✓ ${state.sceneScores[i].toLocaleString("en-US")}` : `${scene.diffs.length} differences`,
-         x + w - 12, y + h + 20, 16, done ? "#1d7a4c" : "#7a6a8e", "right", 700, "system-ui, sans-serif");
+    text(c, done ? `${"★".repeat(st)}${"☆".repeat(3 - st)}  ✓ ${state.sceneScores[i].toLocaleString("en-US")}` : `${scene.diffs.length} differences`,
+         x + w - 12, y + h + 20, 16, done ? "#b97e14" : "#7a6a8e", "right", 700, "system-ui, sans-serif");
   });
   drawButtons(c, state);
   text(c, "Click a postcard to play it · Find every difference before the timer ends · Wrong clicks cost 5 seconds",
@@ -261,6 +287,8 @@ function helpOverlay(c) {
     "💡  Hints pulse around one unfound difference (−40 pts).",
     "⏱  A wrong click costs 5 seconds and breaks your combo.",
     "🔥  Quick finds in a row build a combo worth extra points.",
+    "🔍  Hover for a 2× magnifier mirrored on both twins (Z toggles).",
+    "★  Stars rate mistakes, hints and time left — replay to earn 3.",
     "",
     "Clear all six postcards to complete the album.",
   ];
@@ -288,18 +316,25 @@ export function draw(c, state) {
   panel(c, PANEL_R, state.scene, true, "✉ TWIN");
   markers(c, PANEL_L, state);
   markers(c, PANEL_R, state);
+  magnifier(c, PANEL_L, state, false);
+  magnifier(c, PANEL_R, state, true);
   centreColumn(c, state);
   bottom(c, state);
 
   if (state.mode === "complete") {
     const last = state.sceneIndex >= SCENES.length - 1;
-    const stars = state.mistakes === 0 ? "★★★" : state.mistakes <= 3 ? "★★☆" : "★☆☆";
+    const earned = state.lastStars || 1;
+    const stars = "★".repeat(earned) + "☆".repeat(3 - earned);
+    const totalStars = state.sceneStars.reduce((a, b) => a + b, 0);
+    const grade = totalStars >= 17 ? "S" : totalStars >= 14 ? "A" : totalStars >= 11 ? "B" : totalStars >= 8 ? "C" : "D";
+    const badges = [state.maxCombo >= 3 ? "🔥 Combo ×3" : null, state.mistakes === 0 ? "🎯 Flawless" : null, totalStars >= 12 ? "⭐ Star collector" : null, last ? "🏆 Album complete" : null].filter(Boolean).join("   ");
     overlayCard(c, state, last ? "Album complete! 🎉" : "Postcard solved! ✉", [
       [stars, 40, "#e8a93c", 800],
       [`${state.scene.name} — all ${state.scene.diffs.length} differences found`, 21, "#4a3862", 700],
       [`Time bonus +${state.lastTimeBonus} · Mistakes ${state.mistakes} · Hints used ${state.hintsUsed}`, 18, "#7a6a8e"],
       [`Score  ${state.score.toLocaleString("en-US")}`, 30, "#33204a", 900],
-      [last ? "Every twin in the album has been caught. Beautiful eyes." : "The next postcard is already in the mail…", 17, "#7a6a8e"],
+      [last ? `Album grade ${grade} · ★ ${totalStars}/18 — every twin caught. Beautiful eyes.` : `★ ${totalStars}/18 so far — the next postcard is already in the mail…`, 17, "#7a6a8e"],
+      ...(badges ? [[badges, 16, "#b97e14", 800]] : []),
     ], state.scene.accent);
   } else if (state.mode === "failed") {
     const left = state.scene.diffs.length - state.foundCount;

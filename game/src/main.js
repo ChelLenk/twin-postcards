@@ -41,6 +41,10 @@ const state = {
   cursor: { x: PANEL_W / 2, y: PANEL_H / 2, visible: false },
   unlocked: 0,
   sceneScores: SCENES.map(() => null),
+  sceneStars: SCENES.map(() => 0),
+  hover: null,
+  lensOn: true,
+  maxCombo: 0,
   best: loadBest(),
   muted: false,
   help: false,
@@ -73,8 +77,20 @@ function startScene(index, opts = {}) {
   say(`${state.scene.name}: ${state.scene.blurb}`);
 }
 
+export function starsFor(state) {
+  // 3 stars: clean and quick. Mistakes, hints and a drained clock each
+  // cost ground, so a replay always has something to win back.
+  let points = 3;
+  if (state.mistakes > 0) points -= state.mistakes <= 3 ? 0.5 : 1;
+  if (state.hintsUsed > 0) points -= state.hintsUsed === 1 ? 0.5 : 1;
+  if (state.timeLeft / state.scene.time < 0.18) points -= 0.5;
+  return Math.max(1, Math.min(3, Math.round(points)));
+}
+
 function completeScene() {
   state.lastTimeBonus = Math.round(state.timeLeft) * SCORE.timeBonusPerSecond;
+  state.lastStars = starsFor(state);
+  state.sceneStars[state.sceneIndex] = Math.max(state.sceneStars[state.sceneIndex], state.lastStars);
   state.score += state.lastTimeBonus;
   state.mode = "complete";
   state.sceneScores[state.sceneIndex] = state.score - state.scoreAtSceneStart;
@@ -99,6 +115,7 @@ function guess(px, py) {
     state.foundAt[best] = state.now;
     state.foundCount++;
     state.combo = state.now - state.lastFindAt <= 9 ? state.combo + 1 : 1;
+    state.maxCombo = Math.max(state.maxCombo, state.combo);
     state.lastFindAt = state.now;
     const gained = SCORE.find + (state.combo - 1) * SCORE.comboStep;
     state.score += gained;
@@ -148,6 +165,7 @@ function handleButton(id) {
     startScene(state.sceneIndex, { keepScore: true });
   } else if (id === "scenes") { state.mode = "title"; state.help = false; }
   else if (id === "hint") useHint();
+  else if (id === "lens") { state.lensOn = !state.lensOn; say(state.lensOn ? "🔍 Magnifier on — hover either postcard to zoom both twins." : "Magnifier off."); }
   else if (id === "help") state.help = !state.help;
   else if (id === "sound") { state.muted = !state.muted; setMuted(state.muted); }
 }
@@ -171,6 +189,18 @@ function toView(ev) {
   const py = (ev.clientY - rect.top) * (canvas.height / rect.height);
   return { x: (px - viewOX) / viewScale, y: (py - viewOY) / viewScale };
 }
+
+canvas.addEventListener("pointermove", (ev) => {
+  const p = toView(ev);
+  state.hover = null;
+  if (state.mode !== "play") return;
+  for (const rect of [PANEL_L, PANEL_R]) {
+    if (p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h) {
+      state.hover = { x: p.x - rect.x, y: p.y - rect.y };
+    }
+  }
+});
+canvas.addEventListener("pointerleave", () => { state.hover = null; });
 
 canvas.addEventListener("pointerdown", (ev) => {
   const p = toView(ev);
@@ -231,6 +261,7 @@ window.addEventListener("keydown", (ev) => {
   else if (key === "arrowdown" || key === "s") { cur.y = Math.min(PANEL_H, cur.y + step); cur.visible = true; ev.preventDefault(); }
   else if (key === "enter" || key === " ") { cur.visible = true; guess(cur.x, cur.y); ev.preventDefault(); }
   else if (key === "h") useHint();
+  else if (key === "z") handleButton("lens");
   else if (key === "r") handleButton("restart");
   else if (key === "m") handleButton("sound");
 });
